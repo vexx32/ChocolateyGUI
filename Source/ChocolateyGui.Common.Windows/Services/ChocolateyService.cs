@@ -39,6 +39,7 @@ namespace ChocolateyGui.Common.Windows.Services
     {
         private static readonly ILogger Logger = Serilog.Log.ForContext<ChocolateyService>();
         private static readonly AsyncReaderWriterLock Lock = new AsyncReaderWriterLock();
+        private readonly SerilogLogger _serilogLogger;
         private readonly IMapper _mapper;
         private readonly IProgressService _progressService;
         private readonly IChocolateyConfigSettingsService _configSettingsService;
@@ -57,7 +58,8 @@ namespace ChocolateyGui.Common.Windows.Services
             _xmlService = xmlService;
             _fileSystem = fileSystem;
             _configService = configService;
-            _choco = Lets.GetChocolatey(initializeLogging: false).SetCustomLogging(new SerilogLogger(Logger, _progressService), logExistingMessages: false, addToExistingLoggers: true);
+            _serilogLogger = new SerilogLogger(Logger, _progressService);
+            _choco = Lets.GetChocolatey(initializeLogging: false).RegisterGlobalLogger(_serilogLogger, logExistingMessages: false, addToExistingLoggers: true);
 
             _localAppDataPath = _fileSystem.CombinePaths(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Chocolatey GUI");
         }
@@ -188,9 +190,7 @@ namespace ChocolateyGui.Common.Windows.Services
         {
             using (await Lock.WriteLockAsync())
             {
-                var logger = new SerilogLogger(Logger, _progressService);
-                var choco = Lets.GetChocolatey(initializeLogging: false).SetCustomLogging(logger, logExistingMessages: false, addToExistingLoggers: true);
-                choco.Set(
+                _choco.Set(
                     config =>
                         {
                             config.CommandName = CommandNameType.Install.ToString();
@@ -263,9 +263,9 @@ namespace ChocolateyGui.Common.Windows.Services
                 Action<LogMessage> grabErrors;
                 var errors = GetErrors(out grabErrors);
 
-                using (logger.Intercept(grabErrors))
+                using (_serilogLogger.Intercept(grabErrors))
                 {
-                    await choco.RunAsync();
+                    await _choco.RunAsync();
 
                     if (Environment.ExitCode != 0)
                     {
@@ -373,9 +373,7 @@ namespace ChocolateyGui.Common.Windows.Services
         {
             using (await Lock.WriteLockAsync())
             {
-                var logger = new SerilogLogger(Logger, _progressService);
-                var choco = Lets.GetChocolatey(initializeLogging: false).SetCustomLogging(logger, logExistingMessages: false, addToExistingLoggers: true);
-                choco.Set(
+                _choco.Set(
                     config =>
                         {
                             config.CommandName = CommandNameType.Uninstall.ToString();
@@ -388,7 +386,7 @@ namespace ChocolateyGui.Common.Windows.Services
                             }
                         });
 
-                return await RunCommand(choco, logger);
+                return await RunCommand(_choco, _serilogLogger);
             }
         }
 
@@ -396,9 +394,7 @@ namespace ChocolateyGui.Common.Windows.Services
         {
             using (await Lock.WriteLockAsync())
             {
-                var logger = new SerilogLogger(Logger, _progressService);
-                var choco = Lets.GetChocolatey(initializeLogging: false).SetCustomLogging(logger, logExistingMessages: false, addToExistingLoggers: true);
-                choco.Set(
+                _choco.Set(
                     config =>
                         {
                             config.CommandName = CommandNameType.Upgrade.ToString();
@@ -406,7 +402,7 @@ namespace ChocolateyGui.Common.Windows.Services
                             config.Features.UsePackageExitCodes = false;
                         });
 
-                return await RunCommand(choco, logger);
+                return await RunCommand(_choco, _serilogLogger);
             }
         }
 
